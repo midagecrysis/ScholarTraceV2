@@ -90,12 +90,14 @@ class Agent:
                             {"role":"user","content":json.dumps(context,ensure_ascii=False)}]})
                 response.raise_for_status()
                 obj=self.decode(response)
+                if target.startswith("归属 ") and not isinstance(obj.get("items"),list):
+                    raise ValueError("模型正文缺少归属判定数组")
                 if target=="代表作" and not isinstance(obj.get("ids"),list):
                     raise ValueError("模型正文缺少代表作 ids 数组")
-                if target.startswith("E") and not isinstance(obj.get("action"),str):
+                if target.startswith(("E","C")) and not isinstance(obj.get("action"),str):
                     raise ValueError("模型正文缺少 action 字段")
                 self.error=""
-                self.record(target,"模型建议 · "+str(obj.get("action","选篇")),obj.get("reason",""))
+                self.record(target,"模型建议 · "+str(obj.get("action","归属" if target.startswith("归属") else "选篇")),obj.get("reason",""))
                 return obj
             except httpx.HTTPStatusError as exc:
                 code=exc.response.status_code
@@ -125,6 +127,7 @@ class Agent:
         return {}
 
     def choose(self,pool,scope):
+        pool=[w for w in pool if w.get("ownership")=="归属"]
         n=min(scope["papers"],len(pool))
         picks=[]
         if n and scope.get("selection")=="model":

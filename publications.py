@@ -42,7 +42,7 @@ def merge_versions(rows, person):
                     item["evidence"] = "ORCID 同题版本匹配"
             if links.intersection(item["ids"]):
                 item["evidence"] = "主页论文署名匹配"
-            item["status"] = ("版本冲突" if reason else "归属待核" if item["evidence"] == "仅作者档案，待核查"
+            item["status"] = ("版本冲突" if reason
                               else "已合并" if len(versions)>1 or item["source"]=="OpenAlex + ORCID"
                               else "单来源")
             result.append(item)

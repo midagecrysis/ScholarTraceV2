@@ -303,8 +303,9 @@ def harvest(client, person, include_orcid=True):
                         first_author=next((a["author"].get("display_name") for a in w["authorships"] if a.get("author_position")=="first"),""),
                         author_ids=[short(a["author"].get("id")) for a in w["authorships"] if a["author"].get("id")],
                         ids=[wid], type=w.get("type"), cited=w.get("cited_by_count"),
+                        signature_org_ids=[short(i.get("id")) for i in orgs],
                         affiliation=" / ".join(i["display_name"] for i in orgs),
-                        evidence="本人署名机构匹配" if hit else "仅作者档案，待核查", source="OpenAlex")
+                        evidence="本人署名机构匹配" if hit else "仅作者档案", source="OpenAlex")
             known[key] = item
             rows.append(item)
         cursor = str(len(cursors)+1) if numbered else page["meta"].get("next_cursor")

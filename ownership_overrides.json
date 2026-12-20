@@ -1,0 +1,16 @@
+{
+  "A5100431149": [
+    {
+      "ids": [
+        "W3035529900"
+      ],
+      "dois": [
+        "10.18653/v1/2020.acl-main.295",
+        "10.48550/arxiv.2004.12362"
+      ],
+      "title": "Relational Graph Attention Network for Aspect-based Sentiment Analysis",
+      "belongs": false,
+      "reason": "用户确认该作属于同名学者，排除正式版和同一作品的预印本。"
+    }
+  ]
+}

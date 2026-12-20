@@ -64,7 +64,7 @@ class CitationTests(unittest.TestCase):
         self.assertEqual(hits[0]["anchor"],"s1")
         self.assertEqual(ref["marker"],"bib3")
         agent=Agent(None,Budget(2),dict(api_key="TEST_ONLY"))
-        pool=[dict(ids=[i],title=i,year=2023,cited=5,evidence="") for i in ("W1","W2")]
+        pool=[dict(ownership="归属",ids=[i],title=i,year=2023,cited=5,evidence="") for i in ("W1","W2")]
         scope=dict(rank="cited",papers=1,focus="",subjects=[])
         with patch.object(agent,"ask",return_value={"ids":["W2"]}) as ask:
             self.assertEqual(agent.choose(pool,dict(scope,selection="rank")),[pool[0]])

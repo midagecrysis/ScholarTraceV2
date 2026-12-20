@@ -10,7 +10,17 @@ small{color:#476273}summary{cursor:pointer}@media print{article{break-inside:avo
 <h1>代表作引用调查</h1>
 <p>{{d.input.name}} · {{d.input.org}} · <a href="https://openalex.org/{{d.author.id}}">{{d.author.name}}（{{d.author.id}}）</a> · {{d.scope.start}}–{{d.scope.end}} 年</p>
 <p>调查问题：{{d.scope.focus or '后续研究如何使用和评价这些工作？'}}</p>
-<p>从 {{d.works|length}} 条合并记录中，按署名机构、个人主页或 ORCID 作品 DOI 核对归属，排除版本冲突。按{{'被引量' if d.scope.rank=='cited' else '发表年份'}}排序后，{% if d.scope.selection=="model" and d.model %}由模型结合关注方向从前 25 条中选取最多 {{d.scope.papers}} 篇。{% else %}按顺序选取前 {{d.scope.papers}} 篇。{% endif %}每篇代表作计划保留 {{d.scope.candidates}} 篇可在 PDF 中定位引文的后续论文。无法定位或对应关系存疑时，按顺序检查下一篇。</p>
+{% set own=d.ownership_summary %}
+<h2>作品归属判定</h2>
+<p>共 {{own.total}} 条记录，其中归属 {{own.accepted}} 条，不归属 {{own.excluded}} 条。归属阶段调用模型 {{own.model_calls}} 次。{% for method,n in own.sources.items() %}{{method}} {{n}} 条。{% endfor %}</p>
+<p>证据不足时按不归属处理，这类排除不代表已确认其他作者。只有归属、年份符合范围、有 OpenAlex 标识且无版本冲突的 {{own.eligible}} 条记录参与选篇。</p>
+{% for label in ['归属','不归属'] %}
+<details><summary>{{label}}（{{d.works|selectattr('ownership','equalto',label)|list|length}}）</summary>
+{% for w in d.works if w.ownership==label %}
+<p><b>{{w.paper_id}}　{{w.title}}</b>（{{w.year or '年份未知'}}）<br>{{w.ownership_source}} · {{w.ownership_reason}}　{{w.eligibility}}</p>
+{% endfor %}</details>
+{% endfor %}
+<p>按{{'被引量' if d.scope.rank=='cited' else '发表年份'}}排序后，{% if d.scope.selection=="model" and d.model %}由模型结合关注方向从前 25 条中选取最多 {{d.scope.papers}} 篇。{% else %}按顺序选取前 {{d.scope.papers}} 篇。{% endif %}每篇代表作计划保留 {{d.scope.candidates}} 篇可在 PDF 中定位引文的后续论文。无法定位或对应关系存疑时，按顺序检查下一篇。</p>
 <p>{% if d.scope.order=='honor' %}按每篇论文署名引用者的最高荣誉分排序，不累加人数或头衔。同分时优先选择被引次数较高的论文。{% else %}按{{'后续论文被引量' if d.scope.order=='cited' else '发表日期'}}降序筛选。{% endif %}诺贝尔奖或图灵奖记 3 分，院士或相关科学院成员线索记 2 分，Fellow 记 1 分。0 分表示尚无匹配记录。分数仅用于筛选，不代表个人评价。</p>
 <p>选入 {{d.representatives|length}} 篇，取得 {{d.evidence|length}} 条候选引用关系，涉及 {{d.evidence|map(attribute='citing')|unique|list|length}} 篇不同候选论文。核查结果为{% for k,n in d.coverage.items() %}{{k}} {{n}} 条，{% endfor %}可作为正向引用证据的有 {{d.evidence|selectattr('included')|list|length}} 条。{% if d.review %}原试跑{% endif %}检索请求 {{d.calls}} / {{d.scope.budget}}。</p>
 <p>只有原文明确支持的方法采用、扩展、资源复用或肯定性评价，才计入正向证据。共同署名不能证明个人评价。每份 PDF 最多检查前 120 页。</p>

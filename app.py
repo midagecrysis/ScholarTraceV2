@@ -29,13 +29,18 @@ def save(data):
     for key in ("evidence","decisions"):
         (directory/(key+".json")).write_text(json.dumps(data[key],ensure_ascii=False,indent=2),encoding="utf8")
     (directory / "result.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf8")
-    with (directory / "works.csv").open("w", newline="", encoding="utf-8-sig") as fp:
+    export_works(directory / "works.csv",data["works"])
+
+
+def export_works(path, works):
+    with path.open("w", newline="", encoding="utf-8-sig") as fp:
         writer = csv.writer(fp)
-        writer.writerow(["题名","年份","DOI","OpenAlex ID","类型","被引数","本人署名机构","归属依据","来源","同题待核组","核查状态","版本判断","全部 DOI"])
-        for row in data["works"]:
+        writer.writerow(["题名","年份","DOI","OpenAlex ID","类型","被引数","本人署名机构","原始线索","来源","同题版本组","版本状态","版本判断","全部 DOI","记录编号","归属","判定来源","判定依据","代表作资格"])
+        for row in works:
             cells = [row["title"],row["year"],row["doi"]," | ".join(row["ids"]),row["type"],
                      row["cited"],row["affiliation"],row["evidence"],row["source"],row["version_group"],
-                     row["status"],row["merge_reason"]," | ".join(row["all_dois"])]
+                     row["status"],row["merge_reason"]," | ".join(row["all_dois"]),
+                     row["paper_id"],row["ownership"],row["ownership_source"],row["ownership_reason"],row["eligibility"]]
             writer.writerow(["'"+v if isinstance(v,str) and v.lstrip().startswith(("=","+","-","@")) else v for v in cells])
 
 
@@ -108,6 +113,7 @@ class Handler(BaseHTTPRequestHandler):
                     client.event_hooks["request"].append(budget.charge)
                     agent=Agent(client,budget,args)
                     data = harvest(client, author, include_orcid=scope["source"]=="both")
+                    data["input"]=source["fields"]
                     investigate(client, data, scope, budget, agent)
                     data.update(input=source["fields"], identity_notes=source["notes"], confirmation="用户选择档案")
                     save(data)
@@ -120,9 +126,14 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    server = ThreadingHTTPServer(("127.0.0.1", 8791), Handler)
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--port",type=int,default=8791)
+    parser.add_argument("--no-browser",action="store_true")
+    args=parser.parse_args()
+    ADDRESS=f"127.0.0.1:{args.port}"
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     print("http://" + ADDRESS, flush=True)
-    import sys
-    if "--no-browser" not in sys.argv:
+    if not args.no_browser:
         threading.Timer(0.5, webbrowser.open, args=("http://"+ADDRESS,)).start()
     server.serve_forever()

@@ -38,7 +38,7 @@ input[type=range]{padding:0;cursor:pointer}input{accent-color:#036c63}
 <h2 class="wide">调查范围　<small>必填</small></h2>
 <div class="pair"><label>起始年份<input name="start" type="number" required min="1000" value="2015"></label><label>结束年份<input name="end" type="number" required min="1000"></label></div>
 <label>文献来源<select name="source" required><option value="both">OpenAlex + ORCID 作品补充</option><option value="oa">仅 OpenAlex 作品</option></select></label>
-<label class="wide">选篇方式<select name="selection"><option value="rank">按排序取前 N 篇（固定规则）</option><option value="model">由模型结合研究方向从前 25 篇中选择（结果可能变化，未配置时按排序）</option></select></label>
+<label class="wide">选篇方式<select name="selection"><option value="rank">从归属作品中按排序取前 N 篇</option><option value="model">由模型结合研究方向从前 25 篇中选择（结果可能变化，未配置时按排序）</option></select></label>
 <label>代表作筛选<select name="rank" required><option value="cited">优先被引次数高的论文</option><option value="recent">优先近期发表的论文</option></select></label>
 <label>代表作上限（篇）<input type="number" name="papers" value="3" min="1" max="20" required></label>
 <label>后续引用论文筛选<select name="order" required><option value="honor">优先引用者荣誉分高的论文</option><option value="cited">优先引用论文本身被引次数高的记录</option><option value="recent">优先最新引用</option></select></label>
@@ -55,11 +55,12 @@ input[type=range]{padding:0;cursor:pointer}input{accent-color:#036c63}
 <label><input type="checkbox" value="cs.IR">信息检索 · cs.IR</label>
 </div>
 <label class="wide">重点问题或其他方向　<small>选填</small><textarea name="focus" maxlength="300" rows="2" placeholder="Computation and Language (cs.CL); Artificial Intelligence (cs.AI)"></textarea><small id="hint" role="status"></small></label>
-<h2 class="wide">模型与正文判读　<small>留空密钥时仅提取原文</small></h2>
+<h2 class="wide">论文归属与正文判读　<small>未填密钥时按本地规则判定归属，仅提取引文</small></h2>
 <label>API Base URL<input id="base" type="url" value="https://models.sjtu.edu.cn/api/v1"></label>
 <label>API Key<input id="secret" type="password" autocomplete="off" placeholder="仅本次调查使用"></label>
 <label>模型调用名<input id="model" value="deepseek-chat"></label>
-<label>模型独立调用上限（含重试）<input id="limit" type="number" min="1" max="200" value="12"></label>
+<label>模型总调用上限（包含归属、选篇、判读及重试）<input id="limit" type="number" min="1" max="200" value="12"></label>
+<small class="wide">先核对全部作品，除用户确认和直接证据外，每批最多 36 篇交给模型，约四分之一调用额度留给后续步骤。预算不足或未获有效响应时按本地规则判定。证据不足的记录按“不归属”处理，并标明原因。</small>
 <div class="wide actions"><button id="testModel" type="button">测试模型连接</button><small id="modelStatus" role="status">测试会直连模型服务并调用一次。</small></div>
 <div class="wide" id="weights">
 <div class="actions"><b>作者匹配权重</b><button id="reset" type="button">恢复默认</button></div>
@@ -183,7 +184,7 @@ function showCandidates(data){
    const secret=document.querySelector('#secret')
    const config=modelConfig()
    secret.value=''
-   const d=await post('/works',{token:data.token,id:a.id,weights:weights(),...config},'正在检索论文、核查引用者并读取正文，多篇全文可能需要数分钟…')
+   const d=await post('/works',{token:data.token,id:a.id,weights:weights(),...config},'正在汇总论文并逐篇判断归属，完成后将选择代表作、核查引用者并读取正文…')
    if(d)render(d)
   }
   add(block,'strong',a.name+' · '+a.id+'　'+(a.score===null?'无可用权重':(100*a.score).toFixed(1)+' 分'))
@@ -222,6 +223,12 @@ function render(d){
  link(panel,'打开中文报告',root+'report.html')
  for(const [file,label] of Object.entries({'report.html':'下载报告','evidence.json':'证据表','decisions.json':'过程记录','result.json':'完整调查','works.csv':'全部作品 CSV'}))link(panel,label,root+file).download=file
  add(panel,'p',(d.model?d.model+' · '+d.model_calls+' / '+d.model_limit+' 次模型调用':'仅提取原文')+'　'+Object.entries(d.coverage).map(([k,v])=>k+' '+v).join('　'))
+ const own=d.ownership_summary
+ add(panel,'h2','论文归属与代表作筛选')
+ add(panel,'p','全部 '+own.total+' 篇，归属 '+own.accepted+' 篇，不归属 '+own.excluded+' 篇。符合选篇条件 '+own.eligible+' 篇。')
+ add(panel,'p',Object.entries(own.sources).map(([k,v])=>k+' '+v+' 篇').join('，')+'。归属阶段调用模型 '+own.model_calls+' 次。')
+ const jump=add(panel,'button','查看逐篇判定')
+ jump.onclick=()=>document.querySelector('#ownership').scrollIntoView()
  add(panel,'h2','代表作与后续引用')
  for(const p of d.representatives){
   const block=add(panel,'details','')
@@ -251,14 +258,14 @@ function render(d){
   for(const h of p.honors)link(el,h.label,h.url)
   for(const url of p.papers)link(el,'署名论文 '+url.split('/').pop(),url)
  }
- add(panel,'h2','全部发表记录 · '+d.works.length+' 条')
+ add(panel,'h2','全部作品归属 · '+d.works.length+' 条').id='ownership'
  add(panel,'p',(d.complete?'OpenAlex 分页完成':'OpenAlex 未取全')+'　唯一 ID '+d.unique_ids+' / '+(d.total??'未知')+'　ORCID 公开作品组 '+(d.orcid_groups??'未取得'))
  add(panel,'p','按 DOI 对齐后 '+d.before_versions+' 条，合并同题版本后 '+d.works.length+' 条。仍有 '+d.title_groups+' 组版本冲突。')
  const filter=add(panel,'select','')
  filter.setAttribute('aria-label','作品核查状态')
  add(filter,'option','全部作品').value=''
- for(const status of ['已合并','单来源','归属待核','版本冲突']){
-  add(filter,'option',status+' · '+d.works.filter(w=>w.status===status).length).value=status
+ for(const status of ['归属','不归属']){
+  add(filter,'option',status+' · '+d.works.filter(w=>w.ownership===status).length).value=status
  }
  const search=add(panel,'input','');search.placeholder='搜索题名、年份、DOI、归属依据或机构'
  const wrap=add(panel,'div','');wrap.style.overflow='auto'
@@ -268,7 +275,7 @@ function render(d){
  search.oninput=()=>{
   body.replaceChildren()
   for(const w of d.works){
-   if(filter.value&&w.status!==filter.value)continue
+   if(filter.value&&w.ownership!==filter.value)continue
    if(!Object.values(w).join(' ').toLowerCase().includes(search.value.toLowerCase()))continue
    const row=add(body,'tr',''),td=add(row,'td','')
    add(td,'div',w.title);add(td,'small',w.type+' · '+w.source+'　'+w.version_group+'　')
@@ -284,7 +291,9 @@ function render(d){
     }
    }
    add(row,'td',w.year??'—');add(row,'td',w.cited??'—')
-   const evidence=add(row,'td',w.status+' · '+w.evidence)
+   const evidence=add(row,'td',w.ownership+' · '+w.ownership_source)
+   add(evidence,'div',w.ownership_reason)
+   add(evidence,'small',w.paper_id+' · '+w.eligibility)
    if(w.merge_reason)add(evidence,'div',w.merge_reason)
    add(evidence,'div',w.affiliation)
   }

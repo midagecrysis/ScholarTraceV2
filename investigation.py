@@ -38,21 +38,26 @@ class Budget:
         self.used += 1
 
 
+def eligibility(w,scope):
+    if w.get("ownership")!="归属":
+        return "不归属"
+    if not w["ids"]:
+        return "缺少 OpenAlex 标识"
+    if not scope["start"]<=int(w.get("year") or 0)<=scope["end"]:
+        return "年份不在范围内或未知"
+    if w.get("version_group"):
+        return "存在版本冲突"
+    return "符合选篇条件"
+
+
 def select(data, scope):
-    eligible = []
-    for w in data["works"]:
-        if not w["ids"] or not scope["start"] <= int(w["year"] or 0) <= scope["end"]:
-            continue
-        if w.get("version_group") or w["evidence"] not in ("本人署名机构匹配","主页论文署名匹配","ORCID 公开作品 DOI 一致") and not any(
-                v["evidence"] in ("本人署名机构匹配","ORCID 公开作品 DOI 一致") for v in w.get("versions",[])):
-            continue
-        eligible.append(w)
+    eligible=[w for w in data["works"] if eligibility(w,scope)=="符合选篇条件"]
     def score(w):
         year, cited = int(w["year"]), w["cited"] or 0
         return (year, cited, w["ids"][0]) if scope["rank"] == "recent" else (cited, year, w["ids"][0])
     selected = {}
     for w in sorted(eligible, key=score, reverse=True):
-        selected.setdefault(w["version_group"] or w["ids"][0], w)
+        selected.setdefault(w["ids"][0], w)
     return list(selected.values())[:scope["papers"]]
 
 
@@ -143,13 +148,20 @@ def prioritize(paper,people,order):
 def investigate(client, data, scope, budget, agent):
     people, teams, papers = {}, Counter(), []
     notes = data["notes"]
-    pool = select(data, dict(scope,papers=max(25,scope["papers"])))
+    from ownership import classify_works
+    summary=classify_works(data,agent)
+    for work in data["works"]:
+        work["eligibility"]=eligibility(work,scope)
+    pool=select(data,dict(scope,papers=len(data["works"])))
+    summary["eligible"]=len(pool)
+    agent.record("归属汇总","全量二分类完成",f"归属 {summary['accepted']}，不归属 {summary['excluded']}，可选 {len(pool)}")
+    pool=pool[:25]
     selected=agent.choose(pool,scope)
     pages=max(1,(budget.limit-budget.used)//(4*max(1,len(selected))))
     for paper in selected:
         rows = citing(client, paper, scope, notes, pages)
         papers.append(dict(id=paper["ids"][0],title=paper["title"],year=paper["year"],
-                           cited=paper["cited"],evidence=paper["evidence"],citations=rows,
+                           cited=paper["cited"],evidence=paper["ownership_source"]+"："+paper["ownership_reason"],paper_id=paper["paper_id"],citations=rows,
                            first_author=paper.get("first_author"),author_ids=paper.get("author_ids",[]),
                            doi=paper["doi"], all_dois=paper.get("all_dois",[]), selection_reason=agent.reasons[paper["ids"][0]]))
         for row in rows:
@@ -170,7 +182,7 @@ def investigate(client, data, scope, budget, agent):
         if budget.used >= budget.limit:
             break
     if not papers:
-        notes.append("范围内缺少有本人署名机构或 ORCID 作品佐证的 OpenAlex 论文，请核对机构、来源和年份。")
+        notes.append("没有同时满足归属、年份、版本和 OpenAlex 标识条件的论文。")
     # Preserve at least half the remaining calls for reading PDFs.
     remaining=budget.limit-budget.used
     reserve=min(remaining,max((remaining+1)//2,min(remaining*2//3,len(papers)*scope["candidates"])))
