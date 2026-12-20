@@ -1,0 +1,57 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>代表作引用调查</title>
+<style>
+body{max-width:940px;margin:40px auto;padding:0 5%;color:#183544;font:16px/1.8 "Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+h2{margin-top:40px;border-bottom:2px solid #126e65}a,h3{color:#09695e}
+article{border-top:1px solid #cedadb;padding:14px 0}blockquote{margin:12px 0;padding:14px;background:#edf6f4;white-space:pre-wrap}
+small{color:#476273}summary{cursor:pointer}@media print{article{break-inside:avoid}}
+</style>
+<small>ScholarTrace · {{d.run}} · {{d.model or '仅提取原文'}} · 模型调用 {{d.model_calls}} / {{d.model_limit}} 次（含重试）</small>
+<h1>代表作引用调查</h1>
+<p>{{d.input.name}} · {{d.input.org}} · <a href="https://openalex.org/{{d.author.id}}">{{d.author.name}}（{{d.author.id}}）</a> · {{d.scope.start}}–{{d.scope.end}} 年</p>
+<p>调查问题：{{d.scope.focus or '后续研究如何使用和评价这些工作？'}}</p>
+<p>从 {{d.works|length}} 条合并记录中，按署名机构、个人主页或 ORCID 作品 DOI 核对归属，排除版本冲突。按{{'被引量' if d.scope.rank=='cited' else '发表年份'}}排序后，{% if d.scope.selection=="model" and d.model %}由模型结合关注方向从前 25 条中选取最多 {{d.scope.papers}} 篇。{% else %}按顺序选取前 {{d.scope.papers}} 篇。{% endif %}每篇代表作计划保留 {{d.scope.candidates}} 篇可在 PDF 中定位引文的后续论文。无法定位或对应关系存疑时，按顺序检查下一篇。</p>
+<p>{% if d.scope.order=='honor' %}按每篇论文署名引用者的最高荣誉分排序，不累加人数或头衔。同分时优先选择被引次数较高的论文。{% else %}按{{'后续论文被引量' if d.scope.order=='cited' else '发表日期'}}降序筛选。{% endif %}诺贝尔奖或图灵奖记 3 分，院士或相关科学院成员线索记 2 分，Fellow 记 1 分。0 分表示尚无匹配记录。分数仅用于筛选，不代表个人评价。</p>
+<p>选入 {{d.representatives|length}} 篇，取得 {{d.evidence|length}} 条候选引用关系，涉及 {{d.evidence|map(attribute='citing')|unique|list|length}} 篇不同候选论文。核查结果为{% for k,n in d.coverage.items() %}{{k}} {{n}} 条，{% endfor %}可作为正向引用证据的有 {{d.evidence|selectattr('included')|list|length}} 条。{% if d.review %}原试跑{% endif %}检索请求 {{d.calls}} / {{d.scope.budget}}。</p>
+<p>只有原文明确支持的方法采用、扩展、资源复用或肯定性评价，才计入正向证据。共同署名不能证明个人评价。每份 PDF 最多检查前 120 页。</p>
+{% if d.review %}<p>{{d.review}}</p>{% endif %}
+{% for note in d.notes|unique %}<p>{{note}}</p>{% endfor %}
+{% for p in d.representatives %}
+<h2>{{p.title}}</h2><p>{{p.year}} 年发表，检索时被引 {{p.cited}} 次。{{p.evidence}}。</p><p>{{p.selection_reason}}</p>
+<p>候选池共 {{p.pool_size}} 篇，实际检查 {{p.skipped_count+p.citations|length}} 篇，跳过 {{p.skipped_count}} 篇，保留 {{p.citations|length}} 篇。</p>
+{% set rows=d.evidence|selectattr('target','equalto',p.id)|list %}
+{% for e in rows if e.included %}
+<p><a href="#{{e.id}}">[{{e.id}}]</a> {{e.contribution}} · {{e.types|join('、')}} · {{e.sentiment}}。{{e.reason}}
+{% for who in e.identities %}共同署名者 {{who.name}}（{{who.honors|map(attribute='label')|join('、')}}）。{% endfor %}</p>
+{% else %}<p>在本次核查的范围内，尚未找到明确采用、扩展、复用或肯定该工作的证据。</p>{% endfor %}
+{% for e in rows %}
+<article id="{{e.id}}"><b>{{e.id}} · <a href="{{e.citing}}">{{e.title}}</a></b>
+<p><small>候选排名第 {{e.priority}} 位 · 荣誉 {{e.honor_score}} 分{% if e.honor_names %} · {{e.honor_names|join('、')}}{% endif %}</small></p>
+<p>{{e.reason}}</p>
+{% if e.status=="已判读" %}
+{% if e.included %}<p><strong>计入正向证据。</strong>原文支持{{e.types|join('、')}}。{% if '数据复用' in e.types and '方法采用' not in e.types %}这里只确认了资源复用，无法据此判断是否使用了原方法。{% endif %}</p>
+{% elif e.sentiment in ['负向','混合'] or '局限讨论' in e.types %}<p>这段讨论涉及局限或保留意见，单独列出，不计入正向证据。</p>
+{% elif '综述范围比较' in e.types %}<p>作者比较了两篇综述的覆盖范围。文中没有把这篇综述作为实验基线，也没有明确肯定或采用其中的方法，因此不计入正向证据。</p>
+{% elif '基线对比' in e.types %}<p>将某项工作用于实验对照，并不足以证明作者认可或采用了它。此处没有足够的正向证据。</p>
+{% else %}<p>这段引文不足以证明作者采用、扩展或明确肯定了目标工作，因此不计入正向证据。</p>{% endif %}
+{% elif e.status=="题名与年份不符" %}<p>这条候选记录不计入目标论文的引用分析。</p>
+{% else %}<p>当前证据不足，暂不判断引用用途或评价倾向。</p>{% endif %}
+{% if e.shared %}<small>两篇论文有共同署名作者。</small>{% endif %}
+{% if e.url %}<a href="{{e.url}}{% if e.page %}#page={{e.page}}{% elif e.anchor %}#{{e.anchor}}{% endif %}">{{ {'publishedVersion':'正式发表版','submittedVersion':'投稿版','acceptedVersion':'接收稿'}.get(e.version,e.version)}}{% if e.page %} · PDF 第 {{e.page}} 页{% elif e.paragraph %} · 第 {{e.paragraph}} 段{% endif %}</a>{% endif %}
+{% if e.quote %}<blockquote>{{e.quote}}</blockquote>{% endif %}
+{% if e.reference %}<details><summary>{% if e.reference.conflict %}相似条目{% else %}参考文献{% endif %}{% if e.reference.page %} · 第 {{e.reference.page}} 页{% endif %} · {{e.reference.method}}{% if e.reference.year %} · {{e.reference.year}}{% endif %}</summary>{{e.reference.excerpt}}{% if e.reference.anchor %} <a href="{{e.url}}#{{e.reference.anchor}}">查看文末条目</a>{% endif %}</details>{% endif %}
+{% if e.attempts %}<details><summary>全文获取记录（{{e.attempts|length}} 个版本）</summary>
+{% for a in e.attempts %}<div><a href="{{a.url}}">{{a.version}}</a> · {{a.result}}</div>{% endfor %}</details>{% endif %}
+{% if e.employment %}<p><a href="{{e.employment.url}}">任职依据</a> {{e.employment.positions}}</p>{% endif %}
+{% for who in e.identities %}<div>{{who.name}} {% for h in who.honors %}<a href="{{h.url}}">{{h.label}}</a> {% endfor %}</div>
+{% else %}<small>当前核查未取得可列出的荣誉依据。</small>{% endfor %}
+{% if e.author_checks %}<details><summary>引用者身份核查（{{e.author_checks|length}} 人）</summary>
+{% for a in e.author_checks %}<div><a href="{{a.profile}}">{{a.name}}</a>
+{% if a.orcid %}<a href="https://orcid.org/{{a.orcid}}">ORCID</a>{% endif %}
+{{a.orgs|join('、')}} · {{a.award_check}} · {{a.award_status}}</div>{% endfor %}</details>{% endif %}</article>
+{% endfor %}{% endfor %}
+{% if d.skipped %}<details><summary>跳过的候选论文（{{d.skipped|length}} 条）</summary>
+{% for x in d.skipped %}<p>{{x.id}} · <a href="{{x.citing}}">{{x.title}}</a> · 荣誉 {{x.honor_score}} 分{% if x.honor_names %}（{{x.honor_names|join("、")}}）{% endif %} · {{x.reason}}</p>{% endfor %}</details>{% endif %}
+<details><summary>查看调查过程与原始模型建议</summary>
+{% for step in d.decisions %}<div>{{step.step}} · {{step.target}} · {{step.action}}　{{step.reason}}</div>{% endfor %}
+</details></html>

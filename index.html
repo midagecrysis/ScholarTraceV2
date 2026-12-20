@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ScholarTrace · 学者与作品</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#172d39;font:15px/1.65 "Microsoft YaHei",sans-serif}
+header{background:#103243;color:white;padding:18px 6%;font-size:21px;font-weight:700}header span{font-size:14px;color:#a5ded6;margin-left:24px}
+main{max-width:1140px;margin:32px auto;padding:0 20px}h1{font-size:28px;margin:0}h2{font-size:21px}
+p{margin:6px 0 14px;color:#506675}form,section{background:white;padding:25px;border:1px solid #dbe3e8;border-radius:12px;margin-top:20px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:17px}label{display:block;font-weight:600}input,select,button{font:inherit;padding:10px 14px;border-radius:7px;border:1px solid #bdccd4}
+input{width:100%;margin-top:5px}button{color:white;background:#036c63;border:0;cursor:pointer;font-weight:600}button:disabled{opacity:.55;cursor:wait}
+a{color:#00695f;margin-right:16px}article{border-top:1px solid #dde6ec;padding:16px 0}article button{float:right;margin:0 0 8px 12px}
+strong{font-size:18px}small{color:#596e7d}table{border-collapse:collapse;width:100%;font-size:14px}td,th{vertical-align:top;text-align:left;padding:12px 7px;border-bottom:1px solid #e1e8eb}th{background:#eff5f4;white-space:nowrap}td:first-child{width:47%}
+#status{margin:16px 0;font-weight:bold;color:#88511b}.wide{grid-column:1/-1}.actions{display:flex;gap:15px;align-items:center;flex-wrap:wrap}
+@media(max-width:700px){form{grid-template-columns:1fr}main{padding:0 10px}section{padding:12px}article button{float:none;margin-left:0}}
+select,textarea{font:inherit;width:100%;background:white;border:1px solid #bdccd4;border-radius:7px;margin-top:5px;padding:10px;color:inherit}
+textarea{resize:vertical;display:block}form h2{margin:6px 0 0;border-top:1px solid #dbe3e8;padding-top:18px;color:#12615c;font-size:18px}
+form h2:first-child{border:0;margin:0;padding:0}form small{font-weight:400}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}details{padding:13px 0;border-bottom:1px solid #dbe3e8}summary{cursor:pointer;font-weight:600;color:#12615c}
+#results{overflow-wrap:anywhere}#results h2{margin-bottom:6px}#results input{margin:16px 0}
+.topics{display:flex;flex-wrap:wrap;gap:9px}.topics label{border:1px solid #c4d5dc;padding:6px 11px;border-radius:7px;font-weight:400;cursor:pointer}
+.topics label:has(:checked){background:#e5f6f1;border-color:#10776b;color:#075e54}
+input[type=checkbox]{width:auto;vertical-align:middle;margin:0 6px 0 0}
+input[type=range]{padding:0;cursor:pointer}input{accent-color:#036c63}
+#weights{background:#f3f8f8;padding:15px;border-radius:9px}
+#weights output{float:right;color:#00695f;font-variant-numeric:tabular-nums}
+#weights .pair{gap:10px 25px}#reset{background:transparent;color:#00695f;padding:3px 0;margin-left:auto}
+#hint{color:#88511b}#weights small{display:block;margin-top:8px}
+</style>
+<header>ScholarTrace <span>学术引用调研</span></header>
+<main><h1>新建学术引用调查</h1>
+<form id="query">
+<h2 class="wide">目标学者　<small>姓名必填，另请至少提供一项身份线索</small></h2>
+<label>姓名 *<input name="name" required placeholder="中文姓名/英文姓名"></label>
+<label>所属机构<input name="org" placeholder="机构名称"><small>按 OpenAlex 最近记录的机构筛选</small></label>
+<label>个人主页<input name="home" placeholder="学校教师页或个人网站"></label>
+<label>学术主页链接<input name="academic" placeholder="OpenAlex 作者链接或公开学术主页"></label>
+<label class="wide">ORCID<input name="orcid" placeholder="0000-0000-0000-0000 或完整 ORCID 链接"></label>
+<h2 class="wide">调查范围　<small>必填</small></h2>
+<div class="pair"><label>起始年份<input name="start" type="number" required min="1000" value="2015"></label><label>结束年份<input name="end" type="number" required min="1000"></label></div>
+<label>文献来源<select name="source" required><option value="both">OpenAlex + ORCID 作品补充</option><option value="oa">仅 OpenAlex 作品</option></select></label>
+<label class="wide">选篇方式<select name="selection"><option value="rank">按排序取前 N 篇（固定规则）</option><option value="model">由模型结合研究方向从前 25 篇中选择（结果可能变化，未配置时按排序）</option></select></label>
+<label>代表作筛选<select name="rank" required><option value="cited">优先被引次数高的论文</option><option value="recent">优先近期发表的论文</option></select></label>
+<label>代表作上限（篇）<input type="number" name="papers" value="3" min="1" max="20" required></label>
+<label>后续引用论文筛选<select name="order" required><option value="honor">优先引用者荣誉分高的论文</option><option value="cited">优先引用论文本身被引次数高的记录</option><option value="recent">优先最新引用</option></select></label>
+<label>每篇代表作的有效引文目标（篇）<input type="number" name="candidates" value="20" min="1" max="500" required></label>
+<small class="wide">荣誉优先时取署名引用者最高分，同分按论文被引次数排序。诺贝尔奖或图灵奖 3 分，院士或相关科学院成员线索 2 分，Fellow 1 分，暂无记录 0 分。只保留在 PDF 中定位到原文的记录，未能定位时顺延补位。</small>
+<label>文献与身份检索预算（次）<input type="number" name="budget" value="60" min="1" max="1000" required></label>
+<small style="align-self:center">分页、重试和身份核查均计入预算。</small>
+<h2 class="wide">研究方向　<small>选填，勾选的学科参与作者匹配</small></h2>
+<div class="wide topics" id="subjects">
+<label><input type="checkbox" value="cs.CL">计算与语言 · cs.CL</label>
+<label><input type="checkbox" value="cs.AI">人工智能 · cs.AI</label>
+<label><input type="checkbox" value="cs.LG">机器学习 · cs.LG</label>
+<label><input type="checkbox" value="cs.CV">计算机视觉 · cs.CV</label>
+<label><input type="checkbox" value="cs.IR">信息检索 · cs.IR</label>
+</div>
+<label class="wide">重点问题或其他方向　<small>选填</small><textarea name="focus" maxlength="300" rows="2" placeholder="Computation and Language (cs.CL); Artificial Intelligence (cs.AI)"></textarea><small id="hint" role="status"></small></label>
+<h2 class="wide">模型与正文判读　<small>留空密钥时仅提取原文</small></h2>
+<label>API Base URL<input id="base" type="url" value="https://models.sjtu.edu.cn/api/v1"></label>
+<label>API Key<input id="secret" type="password" autocomplete="off" placeholder="仅本次调查使用"></label>
+<label>模型调用名<input id="model" value="deepseek-chat"></label>
+<label>模型独立调用上限（含重试）<input id="limit" type="number" min="1" max="200" value="12"></label>
+<div class="wide actions"><button id="testModel" type="button">测试模型连接</button><small id="modelStatus" role="status">测试会直连模型服务并调用一次。</small></div>
+<div class="wide" id="weights">
+<div class="actions"><b>作者匹配权重</b><button id="reset" type="button">恢复默认</button></div>
+<div class="pair" id="sliders"></div>
+<small>按可用线索重新分配权重。姓名、最近机构和指定标识仍需通过核对。</small>
+</div>
+<div class="actions wide"><button>查找作者</button></div>
+</form>
+<div id="status" role="status"></div><section id="matches" hidden></section><section id="results" hidden></section>
+</main>
+<script>
+const form=document.querySelector('form'), msg=document.querySelector('#status'), list=document.querySelector('#matches'), panel=document.querySelector('#results')
+const year=new Date().getFullYear()
+form.elements.end.value=year
+form.elements.start.max=form.elements.end.max=year
+const labels={home:'主页论文',subject:'研究方向',org:'所属机构',name:'姓名'}
+const defaults={home:45,subject:30,org:15,name:10}
+const sliders=document.querySelector('#sliders')
+const subjects=()=>[...document.querySelectorAll('#subjects input:checked')].map(x=>x.value)
+const weights=()=>Object.fromEntries(Object.keys(labels).map(k=>[k,+document.querySelector('#w-'+k).value]))
+let current=null, revision=0, timer
+for(const [key,title] of Object.entries(labels)){
+ const label=add(sliders,'label',title)
+ const out=add(label,'output','')
+ const input=add(label,'input','')
+ input.type='range';input.min=0;input.max=100;input.id='w-'+key;input.value=defaults[key]
+ input.setAttribute('aria-label',title+'权重')
+ out.id='out-'+key
+}
+function changeWeights(){
+ const w=weights(),sum=Object.values(w).reduce((a,b)=>a+b,0)
+ for(const k in w)document.querySelector('#out-'+k).textContent=sum?(w[k]*100/sum).toFixed(1)+'%':'—'
+ const id=++revision
+ clearTimeout(timer)
+ msg.textContent=sum?'':'至少保留一项非零权重。'
+ if(!current||!panel.hidden)return
+ list.hidden=true
+ if(!sum)return
+ timer=setTimeout(async()=>{
+  try{
+   const r=await fetch('/rank',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:current.token,weights:w})})
+   const d=await r.json()
+   if(id!==revision)return
+   if(!r.ok)throw Error(d.error)
+   showCandidates({...current,candidates:d.candidates})
+  }catch(e){if(id===revision)msg.textContent=e.message}
+ },140)
+}
+document.querySelector('#reset').onclick=()=>{
+ for(const k in defaults)document.querySelector('#w-'+k).value=defaults[k]
+ changeWeights()
+}
+changeWeights()
+form.oninput=e=>{
+ if(e.target.type==='range'){changeWeights();return}
+ current=null;revision++;clearTimeout(timer)
+ list.hidden=panel.hidden=true;msg.textContent=''
+ const patterns={'cs.CL':/cs\.cl\b|\bnlp\b|自然语言|机器翻译|计算与语言|computation and language|natural language processing/i,
+ 'cs.AI':/cs\.ai\b|人工智能|artificial intelligence/i,'cs.LG':/cs\.lg\b|机器学习|machine learning/i,
+ 'cs.CV':/cs\.cv\b|计算机视觉|computer vision/i,'cs.IR':/cs\.ir\b|信息检索|information retrieval/i}
+ const hints=Object.keys(patterns).filter(k=>patterns[k].test(form.elements.focus.value)&&!subjects().includes(k))
+ document.querySelector('#hint').textContent=hints.length?'可能相关：'+hints.join('、')+'。如需参与匹配，请在上方勾选。':''
+}
+function add(parent,tag,text){
+ const el=document.createElement(tag);el.textContent=text;parent.append(el);return el
+}
+function link(parent,title,url){
+ const a=add(parent,'a',title);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a
+}
+async function post(path,body,wait){
+ msg.textContent=wait
+ const controls=document.querySelectorAll('input,button,select,textarea')
+ controls.forEach(b=>b.disabled=true)
+ try{
+  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  const data=await r.json()
+  if(!r.ok)throw Error(data.error)
+  msg.textContent='';return data
+ }catch(e){msg.textContent=e.message;return null}
+ finally{controls.forEach(b=>b.disabled=false)}
+}
+function modelConfig(){
+ return {api_key:document.querySelector('#secret').value,base_url:document.querySelector('#base').value,model:document.querySelector('#model').value,model_limit:document.querySelector('#limit').value}
+}
+document.querySelector('#testModel').onclick=async()=>{
+ const status=document.querySelector('#modelStatus')
+ status.textContent='正在测试…'
+ const res=await post('/test-model',modelConfig(),'')
+ status.textContent=res?'连接成功，已收到模型响应。':msg.textContent
+ msg.textContent=''
+}
+form.onsubmit=async e=>{
+ e.preventDefault();list.hidden=panel.hidden=true
+ if(!['org','home','academic','orcid'].some(k=>form.elements[k].value.trim())){msg.textContent='请至少提供机构、个人主页、学术主页或 ORCID 中的一项。';return}
+ if(+form.elements.start.value>+form.elements.end.value){msg.textContent='起始年份不能晚于结束年份。';return}
+ if(!Object.values(weights()).some(Boolean)){msg.textContent='至少保留一项非零权重。';return}
+ current=null;revision++;clearTimeout(timer)
+ const data=await post('/resolve',{...Object.fromEntries(new FormData(form)),weights:weights(),subjects:subjects()},'正在核对姓名、机构与公开档案…')
+ if(!data)return
+ current=data;showCandidates(data)
+ document.querySelector('#weights').scrollIntoView()
+}
+function showCandidates(data){
+ list.hidden=false;list.replaceChildren()
+ const candidates=data.candidates.filter(x=>x.matched)
+ const rows=candidates
+ add(list,'h2',rows.length?'核对候选档案 · '+rows.length:'没有匹配档案，请补充 ORCID 或更换姓名写法')
+ data.notes.forEach(n=>add(list,'p',n))
+ if(rows.length)add(list,'p','按匹配分排序，同分按作品数排序。分数只用于比较候选。')
+ let extra
+ for(const a of candidates){
+  if(a===candidates[5]){
+   extra=add(list,'details','')
+   add(extra,'summary','查看其余 '+(candidates.length-5)+' 个候选档案')
+  }
+  const block=add(extra||list,'article','')
+  const btn=add(block,'button','确认并开始调查')
+  btn.onclick=async()=>{
+   panel.hidden=true
+   msg.scrollIntoView()
+   const secret=document.querySelector('#secret')
+   const config=modelConfig()
+   secret.value=''
+   const d=await post('/works',{token:data.token,id:a.id,weights:weights(),...config},'正在检索论文、核查引用者并读取正文，多篇全文可能需要数分钟…')
+   if(d)render(d)
+  }
+  add(block,'strong',a.name+' · '+a.id+'　'+(a.score===null?'无可用权重':(100*a.score).toFixed(1)+' 分'))
+  const breakdown=add(block,'details','')
+  add(breakdown,'summary','评分依据与实际权重')
+  for(const k in labels)add(breakdown,'div',labels[k]+'　'+(a.signals[k]===null?'缺少线索':(100*a.signals[k]).toFixed(1)+' 分 × '+(100*(a.effective[k]||0)).toFixed(1)+'%'))
+  add(breakdown,'p','机构按最近记录中匹配的比例计分。姓名按主名、倒序或别名计分。')
+  if(data.fields.subjects.length)add(block,'p','OpenAlex 主题命中：'+(a.topic_matches.join('、')||(a.topic_count?'无匹配':'暂无主题记录')))
+  if(data.fields.subjects.length)add(breakdown,'p','研究方向按匹配主题的计数占比估算，多选取并集。')
+  if(a.homepage_total){
+   const n=a.homepage_matches.length
+   add(block,'p','主页论文署名匹配 '+n+' / '+a.homepage_total+'（'+(100*n/a.homepage_total).toFixed(1)+'%）')
+   if(n){
+    const detail=add(block,'details','')
+    add(detail,'summary','查看匹配论文及来源')
+    for(const w of a.homepage_matches){
+     const line=add(detail,'p','')
+     link(line,w.title,'https://openalex.org/'+w.id)
+     link(line,'主页原链接',w.link)
+    }
+   }
+  }
+  add(block,'p',[(a.direct?'标识定位':'姓名匹配'),data.fields.org?(a.org_ids.length?'最近机构匹配':'最近机构待核实'):'未指定机构','档案标注 '+a.count+' 条'].join('　'))
+  add(block,'p','最近记录的机构：'+(a.orgs.join(' / ')||'暂无记录'))
+  link(block,'OpenAlex 档案','https://openalex.org/'+a.id)
+  if(a.orcid)link(block,a.orcid,'https://orcid.org/'+a.orcid)
+ }
+}
+function render(d){
+ list.hidden=true;panel.hidden=false;panel.replaceChildren()
+ add(panel,'h2',d.author.name+' · '+d.author.id+'　'+d.scope.start+'–'+d.scope.end)
+ add(panel,'p','已使用 '+d.calls+' / '+d.scope.budget+' 次检索请求　·　'+d.representatives.length+' 篇代表作　·　'+d.researchers.length+' 位其他署名作者')
+ if(d.scope.focus)add(panel,'p','关注方向或重点问题：'+d.scope.focus)
+ for(const note of new Set(d.notes))add(panel,'p',note)
+ const root='/runs/'+d.run+'/'
+ link(panel,'打开中文报告',root+'report.html')
+ for(const [file,label] of Object.entries({'report.html':'下载报告','evidence.json':'证据表','decisions.json':'过程记录','result.json':'完整调查','works.csv':'全部作品 CSV'}))link(panel,label,root+file).download=file
+ add(panel,'p',(d.model?d.model+' · '+d.model_calls+' / '+d.model_limit+' 次模型调用':'仅提取原文')+'　'+Object.entries(d.coverage).map(([k,v])=>k+' '+v).join('　'))
+ add(panel,'h2','代表作与后续引用')
+ for(const p of d.representatives){
+  const block=add(panel,'details','')
+  add(block,'summary',p.year+' · '+p.title+'　'+p.citations.length+' 篇已定位，跳过 '+p.skipped_count+' 篇，共检索 '+p.pool_size+' 篇')
+  add(block,'p',p.evidence+'　档案被引 '+(p.cited??'未知')+' 次')
+  link(block,'代表作档案','https://openalex.org/'+p.id)
+  for(const c of p.citations)link(add(block,'p',''),'荣誉 '+c.honor_score+' 分 '+c.honor_names.join('、')+' · '+c.publication_year+' · '+c.title,c.id)
+ }
+ if(d.skipped?.length){
+  const missed=add(panel,'details','')
+  add(missed,'summary','跳过记录 · '+d.skipped.length+' 条')
+  for(const row of d.skipped)add(missed,'p',row.id+' · '+row.title+' — '+row.reason)
+ }
+ add(panel,'h2','候选池中的引用者与机构')
+ const stats=d.award_stats
+ add(panel,'p','Wikidata 已查询 '+stats.checked+' / '+stats.eligible+' 个 ORCID，其中缓存命中 '+stats.cached+' 个。ACL 名录匹配 '+stats.acl_hits+' 人。')
+ add(panel,'p',d.attribution+' 按荣誉线索、h 指数及参与篇数排序。学会成员关系和高被引指标均需进一步核实。')
+ const orgs=add(panel,'details','')
+ add(orgs,'summary','署名机构 · '+d.institutions.length+' 家，按候选论文数排序')
+ for(const [org,n] of d.institutions)add(orgs,'div',org+'　'+n+' 篇')
+ for(const p of d.researchers){
+  const el=add(panel,'details','')
+  add(el,'summary',p.name+'　荣誉 '+p.honor_score+' 分　'+p.papers.length+' 篇　h 指数 '+(p.h??'未知')+'　'+(p.honors.map(x=>x.label).join(' / ')||p.award_status))
+  add(el,'p',p.award_check+' · '+(p.orgs.join(' / ')||'机构信息不足'))
+  link(el,'作者档案','https://openalex.org/'+p.id)
+  if(p.orcid)link(el,'ORCID','https://orcid.org/'+p.orcid)
+  for(const h of p.honors)link(el,h.label,h.url)
+  for(const url of p.papers)link(el,'署名论文 '+url.split('/').pop(),url)
+ }
+ add(panel,'h2','全部发表记录 · '+d.works.length+' 条')
+ add(panel,'p',(d.complete?'OpenAlex 分页完成':'OpenAlex 未取全')+'　唯一 ID '+d.unique_ids+' / '+(d.total??'未知')+'　ORCID 公开作品组 '+(d.orcid_groups??'未取得'))
+ add(panel,'p','按 DOI 对齐后 '+d.before_versions+' 条，合并同题版本后 '+d.works.length+' 条。仍有 '+d.title_groups+' 组版本冲突。')
+ const filter=add(panel,'select','')
+ filter.setAttribute('aria-label','作品核查状态')
+ add(filter,'option','全部作品').value=''
+ for(const status of ['已合并','单来源','归属待核','版本冲突']){
+  add(filter,'option',status+' · '+d.works.filter(w=>w.status===status).length).value=status
+ }
+ const search=add(panel,'input','');search.placeholder='搜索题名、年份、DOI、归属依据或机构'
+ const wrap=add(panel,'div','');wrap.style.overflow='auto'
+ const table=add(wrap,'table',''),head=add(table,'tr','')
+ for(const t of ['作品与来源','年份','被引','归属依据'])add(head,'th',t)
+ const body=add(table,'tbody','')
+ search.oninput=()=>{
+  body.replaceChildren()
+  for(const w of d.works){
+   if(filter.value&&w.status!==filter.value)continue
+   if(!Object.values(w).join(' ').toLowerCase().includes(search.value.toLowerCase()))continue
+   const row=add(body,'tr',''),td=add(row,'td','')
+   add(td,'div',w.title);add(td,'small',w.type+' · '+w.source+'　'+w.version_group+'　')
+   if(w.doi)link(td,'DOI','https://doi.org/'+w.doi)
+   else if(w.ids.length)link(td,'来源','https://openalex.org/'+w.ids[0])
+   if(w.versions.length>1){
+    const group=add(td,'details','')
+    add(group,'summary','查看 '+w.versions.length+' 条版本记录')
+    for(const v of w.versions){
+     const line=add(group,'div',(v.year||'年份未知')+' · '+v.source+'　')
+     if(v.doi)link(line,v.doi,'https://doi.org/'+v.doi)
+     else add(line,'small',v.title)
+    }
+   }
+   add(row,'td',w.year??'—');add(row,'td',w.cited??'—')
+   const evidence=add(row,'td',w.status+' · '+w.evidence)
+   if(w.merge_reason)add(evidence,'div',w.merge_reason)
+   add(evidence,'div',w.affiliation)
+  }
+ }
+ filter.onchange=search.oninput
+ search.oninput();panel.scrollIntoView()
+}
+</script></html>
